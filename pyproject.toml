@@ -31,6 +31,7 @@ classifiers = [
   'Programming Language :: Python :: 3.12',
   'Programming Language :: Python :: 3.13',
   'Programming Language :: Python :: 3.14',
+  'Programming Language :: Python :: 3.15',
   'Topic :: Scientific/Engineering :: Visualization',
 ]
 dependencies = ['packaging>=22', 'pyvista>=0.48', 'sphinx']
