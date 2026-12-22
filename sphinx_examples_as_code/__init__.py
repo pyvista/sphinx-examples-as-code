@@ -865,6 +865,9 @@ def _convert_node(node: nodes.Node, ctx: _RenderContext) -> list[Segment]:
     text = _render_inline(node, ctx).strip()
     if not text:
         return []
+    if ctx.fmt == _FMT_JUPYTER and isinstance(node, nodes.paragraph):
+        # One line per paragraph, so a notebook wraps it to the cell width.
+        text = ' '.join(line.strip() for line in text.splitlines())
     comment_lines: list[str] = []
     _add_comment(comment_lines, text)
     return [('text', comment_lines)]

@@ -3076,6 +3076,24 @@ def test_convert_node_paragraph_normalizes_smart_quotes():
     assert seac._convert_node(doctree[0], _ctx()) == [('text', ['# an array\'s "values"'])]
 
 
+def test_convert_node_paragraph_is_one_line_in_jupyter():
+    doctree = _parse('first line\nsecond line\nthird line')
+    assert seac._convert_node(doctree[0], _ctx(fmt='jupyter')) == [
+        ('text', ['# first line second line third line'])
+    ]
+    assert seac._convert_node(doctree[0], _ctx(fmt='python')) == [
+        ('text', ['# first line', '# second line', '# third line'])
+    ]
+
+
+def test_jupyter_note_and_list_keep_their_lines():
+    doctree = _parse('.. note::\n\n   wraps\n   here\n\n- item\n  one\n- two')
+    segments = [seg for node in doctree for seg in seac._convert_node(node, _ctx(fmt='jupyter'))]
+    assert seac._segments_to_cells(segments) == [
+        ('markdown', ['NOTE:', 'wraps here', '', '- item one', '- two'])
+    ]
+
+
 # ---------------------------------------------------------------------------
 # _disable_gallery_notebooks
 # ---------------------------------------------------------------------------

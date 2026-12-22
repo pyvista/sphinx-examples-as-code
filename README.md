@@ -212,7 +212,8 @@ always followed by a blank line, and a directive (header, `# NOTE:`-style block)
 blank lines on both sides.
 
 Generated Jupyter notebooks use the same content, split into alternating code/markdown
-cells instead.
+cells instead. Each paragraph is a single line, so the notebook wraps it to the cell
+width.
 
 Generated marimo notebooks are that same Jupyter notebook converted by marimo's own
 converter, the one behind `marimo convert`. `from __future__` imports are dropped first,
