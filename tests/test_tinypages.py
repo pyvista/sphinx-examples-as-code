@@ -568,6 +568,10 @@ def test_base_url_set_resolves_links(tmp_path: Path):
     name = 'docstring_cases.case_regular_xref_for_base_url'
     assert title.startswith(f'# Examples from [{name}](https://docs.example.com/')
     assert title.rstrip().endswith(f'#{name})')
+    marimo_src = next(
+        p for p in downloads_dir.rglob('case_regular_xref_for_base_url_marimo.py')
+    ).read_text(encoding='utf-8')
+    assert f'# Examples from [{name}](https://docs.example.com/' in marimo_src
 
 
 # ---------------------------------------------------------------------------

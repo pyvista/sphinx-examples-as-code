@@ -1790,8 +1790,7 @@ def test_footer_segment_default_footer_jupyter_links_clickable():
 
 
 def test_write_python_script_writes_file_with_32_char_digest(tmp_path: Path):
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     rel_path = seac._write_python_script(app, 'pkg.func', 'x = 1\n')
     digest, filename = rel_path.split('/')
     assert len(digest) == 32
@@ -1800,8 +1799,7 @@ def test_write_python_script_writes_file_with_32_char_digest(tmp_path: Path):
 
 
 def test_write_python_script_empty_name_fallback(tmp_path: Path):
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     rel_path = seac._write_python_script(app, '', 'x = 1\n')
     assert rel_path.endswith('/example.py')
 
@@ -1809,8 +1807,7 @@ def test_write_python_script_empty_name_fallback(tmp_path: Path):
 def test_export_downloads_copies_per_format_and_warns_on_clash(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ):
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     first = seac._write_python_script(app, 'read', 'x = 1\n')
     notebook = seac._write_jupyter_notebook(app, 'read', {'cells': []})
     second = seac._write_python_script(app, 'read', 'x = 2\n')
@@ -1964,8 +1961,7 @@ def test_download_filename(name: str, fmt: str, expected: str):
 
 
 def test_write_jupyter_notebook_writes_valid_json(tmp_path: Path):
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     notebook = seac._build_notebook([('code', ['x = 1'])])
     rel_path = seac._write_jupyter_notebook(app, 'pkg.func', notebook)
     digest, filename = rel_path.split('/')
@@ -1978,6 +1974,14 @@ def test_write_jupyter_notebook_writes_valid_json(tmp_path: Path):
 # ---------------------------------------------------------------------------
 # _process_span / _process_doctree / setup
 # ---------------------------------------------------------------------------
+
+
+def _mock_app(tmp_path: Path, base_url: str | None = None) -> Mock:
+    """Build a mocked Sphinx app that writes downloads under ``tmp_path``."""
+    app = Mock(outdir=str(tmp_path))
+    app.config.html_baseurl = base_url
+    app.builder.get_target_uri.side_effect = lambda docname: f'{docname}.html'
+    return app
 
 
 def _build_examples_doctree(rst: str):
@@ -1999,8 +2003,7 @@ def test_build_segments_bare_rubric_see_also_and_everything_after_dropped():
 
 
 def test_process_span_no_code_no_download(tmp_path: Path):
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     _doctree, parent, start, end, heading = _build_examples_doctree(
         '.. rubric:: Examples\n\njust prose, no code'
     )
@@ -2021,11 +2024,33 @@ def test_process_span_no_code_no_download(tmp_path: Path):
     assert len(parent.children) == original_len
 
 
+def test_process_span_links_notebook_title_to_page(tmp_path: Path):
+    app = _mock_app(tmp_path, 'https://docs.example.com/')
+    _, parent, start, end, heading = _build_examples_doctree('.. rubric:: Examples\n\n>>> x = 1')
+    seac._process_span(
+        app,
+        'api/page',
+        parent,
+        start,
+        end,
+        heading,
+        1,
+        'bottom',
+        ['python', 'jupyter'],
+        None,
+        seac._DEFAULT_LINK_LABELS,
+    )
+    (nb_path,) = tmp_path.rglob('*.ipynb')
+    title = json.loads(nb_path.read_text(encoding='utf-8'))['cells'][0]['source'][0].rstrip()
+    assert title == '# Examples from [page-example-1](https://docs.example.com/api/page.html)'
+    (python_path,) = tmp_path.rglob('*.py')
+    assert python_path.read_text(encoding='utf-8').startswith('# Examples from page-example-1\n')
+
+
 def test_process_span_code_segment_but_not_real_code(tmp_path: Path):
     # a doctest block containing only a comment line: has a 'code' segment
     # (it matched the >>> prompt), but ast.parse finds no real statements
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     _, parent, start, end, heading = _build_examples_doctree(
         '.. rubric:: Examples\n\n>>> # just a comment'
     )
@@ -2047,8 +2072,7 @@ def test_process_span_code_segment_but_not_real_code(tmp_path: Path):
 
 
 def test_process_span_inserts_at_bottom(tmp_path: Path):
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     _doctree, parent, start, end, heading = _build_examples_doctree(
         '.. rubric:: Examples\n\n>>> x = 1'
     )
@@ -2069,8 +2093,7 @@ def test_process_span_inserts_at_bottom(tmp_path: Path):
 
 
 def test_process_span_inserts_at_top(tmp_path: Path):
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     _doctree, parent, start, end, heading = _build_examples_doctree(
         '.. rubric:: Examples\n\n>>> x = 1'
     )
@@ -2094,8 +2117,7 @@ def test_process_span_never_pulls_in_see_also_outside_the_span(tmp_path: Path):
     # numpydoc's own "See Also" field sits before "Examples", outside the
     # normal span -- _process_span never reaches outside the span for
     # anything, so it's left untouched rather than folded into the output
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     doctree = _parse('.. rubric:: Examples\n\n>>> x = 1')
     seealso_node = addnodes.seealso()
     seealso_node += nodes.paragraph('', 'related info')
@@ -2127,8 +2149,7 @@ def test_process_span_never_pulls_in_see_also_outside_the_span(tmp_path: Path):
 
 
 def test_process_span_appends_footer_with_blank_line_before(tmp_path: Path):
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     _doctree, parent, start, end, heading = _build_examples_doctree(
         '.. rubric:: Examples\n\n>>> x = 1'
     )
@@ -2154,8 +2175,7 @@ def test_process_span_appends_footer_with_blank_line_before(tmp_path: Path):
 
 
 def test_process_span_no_footer_configured_omits_it(tmp_path: Path):
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     _doctree, parent, start, end, heading = _build_examples_doctree(
         '.. rubric:: Examples\n\n>>> x = 1'
     )
@@ -2178,8 +2198,7 @@ def test_process_span_no_footer_configured_omits_it(tmp_path: Path):
 
 
 def test_process_span_footer_in_notebook_is_linkified(tmp_path: Path):
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     _doctree, parent, start, end, heading = _build_examples_doctree(
         '.. rubric:: Examples\n\n>>> x = 1'
     )
@@ -2218,8 +2237,7 @@ def test_process_span_footer_in_notebook_is_linkified(tmp_path: Path):
 def test_process_span_respects_formats_config(
     tmp_path: Path, formats: list[str], expected_extensions: list[str]
 ):
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     _doctree, parent, start, end, heading = _build_examples_doctree(
         '.. rubric:: Examples\n\n>>> x = 1'
     )
@@ -2269,8 +2287,7 @@ def test_drop_future_imports(source: list[str], expected: list[str] | None):
 
 
 def test_process_span_custom_link_labels_used_in_download_node(tmp_path: Path):
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     _doctree, parent, start, end, heading = _build_examples_doctree(
         '.. rubric:: Examples\n\n>>> x = 1'
     )
@@ -2309,8 +2326,7 @@ def test_process_doctree_skips_when_no_download_support():
     [('top', 1), ('bottom', 2)],
 )
 def test_process_doctree_processes_spans(tmp_path: Path, position: str, expected_index: int):
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     app.builder.download_support = True
     app.config.sphinx_examples_as_code_conf = {
         'link_position': position,
@@ -2597,8 +2613,7 @@ def test_gallery_page_title_empty_title_returns_none():
 
 
 def test_process_gallery_page_not_a_gallery_page_is_a_no_op(tmp_path: Path):
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     doctree = _parse('Some ordinary page\n\nwith a paragraph.')
     original = doctree.pformat()
     seac._process_gallery_page(
@@ -2610,8 +2625,7 @@ def test_process_gallery_page_not_a_gallery_page_is_a_no_op(tmp_path: Path):
 def test_process_gallery_page_header_uses_the_pages_own_title(tmp_path: Path):
     # not "# Examples from plot_minimal" -- gallery mode converts the whole
     # page, so its own title reads far better than a docname-derived name
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     doctree = _build_gallery_doctree()  # title: 'An example'
     seac._process_gallery_page(
         app,
@@ -2631,8 +2645,7 @@ def test_process_gallery_page_header_uses_the_pages_own_title(tmp_path: Path):
 
 
 def test_process_gallery_page_no_title_falls_back_to_examples_from_header(tmp_path: Path):
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     doctree = _build_gallery_doctree(with_title=False)
     seac._process_gallery_page(
         app,
@@ -2649,8 +2662,7 @@ def test_process_gallery_page_no_title_falls_back_to_examples_from_header(tmp_pa
 
 
 def test_process_gallery_page_strips_furniture_and_inserts_download(tmp_path: Path):
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     doctree = _build_gallery_doctree()
     seac._process_gallery_page(
         app,
@@ -2690,8 +2702,7 @@ def test_process_gallery_page_includes_code_from_sibling_sections(tmp_path: Path
     # the actual bug this guards against: a "# %%" cell with its own
     # heading becomes a *sibling* section (not nested inside the first),
     # and its code must not be silently dropped
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     doctree = _build_gallery_doctree_with_sibling_sections()
     seac._process_gallery_page(
         app,
@@ -2711,8 +2722,7 @@ def test_process_gallery_page_includes_code_from_sibling_sections(tmp_path: Path
 
 
 def test_process_gallery_page_respects_top_position(tmp_path: Path):
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     doctree = _build_gallery_doctree()
     seac._process_gallery_page(
         app, 'plot_minimal', doctree, 'top', ['python'], None, seac._DEFAULT_LINK_LABELS
@@ -2725,8 +2735,7 @@ def test_process_gallery_page_respects_top_position(tmp_path: Path):
 
 
 def test_process_gallery_page_no_real_code_strips_furniture_but_no_download(tmp_path: Path):
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     doctree = _build_gallery_doctree(with_code=False)
     seac._process_gallery_page(
         app,
@@ -2745,8 +2754,7 @@ def test_process_gallery_page_no_real_code_strips_furniture_but_no_download(tmp_
 def test_process_gallery_page_empty_after_stripping_is_a_no_op(tmp_path: Path):
     # contrived, but defensive: a doctree that's *only* the footer -- once
     # stripped there's nothing left to span at all
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     doctree = _parse('')
     doctree += _gallery_footer()
     seac._process_gallery_page(
@@ -2757,8 +2765,7 @@ def test_process_gallery_page_empty_after_stripping_is_a_no_op(tmp_path: Path):
 
 def test_process_gallery_page_no_wrapping_section_still_works(tmp_path: Path):
     # defensive fallback: a gallery footer with no enclosing section at all
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     doctree = _parse('')
     code_block = nodes.literal_block('', 'x = 1')
     code_block['language'] = 'Python'
@@ -2774,8 +2781,7 @@ def test_process_gallery_page_no_wrapping_section_still_works(tmp_path: Path):
 
 
 def test_process_doctree_gallery_mode_disabled_by_default(tmp_path: Path):
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     app.builder.download_support = True
     app.config.sphinx_examples_as_code_conf = {
         'link_position': 'bottom',
@@ -2796,8 +2802,7 @@ def test_process_doctree_gallery_mode_disabled_by_default(tmp_path: Path):
 
 
 def test_process_doctree_gallery_mode_enabled(tmp_path: Path):
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     app.builder.download_support = True
     app.config.sphinx_examples_as_code_conf = {
         'link_position': 'bottom',
@@ -2817,8 +2822,7 @@ def test_process_doctree_gallery_mode_enabled(tmp_path: Path):
 
 
 def test_process_doctree_gallery_mode_script_metadata(tmp_path: Path):
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     app.builder.download_support = True
     app.config.sphinx_examples_as_code_conf = {
         **seac._CONF_DEFAULTS,
@@ -2868,6 +2872,11 @@ def test_page_url(base_url: str | None, anchor: str | None, expected: str | None
 def test_markdown_link():
     assert seac._markdown_link('pkg.f', 'https://e.com/#pkg.f') == '[pkg.f](https://e.com/#pkg.f)'
     assert seac._markdown_link('pkg.f', None) == 'pkg.f'
+    assert (
+        seac._markdown_link('a[0] (part 1]', 'https://e.com/')
+        == r'[a\[0\] (part 1\]](https://e.com/)'
+    )
+    assert seac._markdown_link('a[0]', None) == 'a[0]'
 
 
 def test_normalized_html_baseurl_unset_is_none():
@@ -3400,8 +3409,7 @@ def test_newest_python_minor_is_cached(fake_classifiers):
 
 def test_script_metadata_derives_requires_python(tmp_path: Path, fake_classifiers):
     fake_classifiers({'numpy': ['Programming Language :: Python :: 3.14']})
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     app.builder.download_support = True
     app.config.sphinx_examples_as_code_conf = {
         **seac._CONF_DEFAULTS,
@@ -3460,8 +3468,7 @@ def test_quote_shell_arg(arg: str, expected: str):
 
 
 def _write_with_metadata(tmp_path: Path, formats: list[str]) -> tuple[str, str]:
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     _doctree, parent, start, end, heading = _build_examples_doctree(
         '.. rubric:: Examples\n\n>>> import json\n>>> import numpy as np\n>>> x = np.zeros(3)'
     )
@@ -3581,8 +3588,7 @@ def test_title_first(codes: list[str], expected: list[int]):
 
 
 def test_process_doctree_script_metadata_enabled(tmp_path: Path):
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     app.builder.download_support = True
     app.config.sphinx_examples_as_code_conf = {
         **seac._CONF_DEFAULTS,
@@ -3732,8 +3738,7 @@ def test_script_dependencies_extra_overrides_pin():
 
 
 def _python_source_for(tmp_path: Path, project: str | None, rst: str) -> str:
-    app = Mock(outdir=str(tmp_path))
-    app.config.html_baseurl = None
+    app = _mock_app(tmp_path)
     app.builder.download_support = True
     app.config.project = project
     app.config.sphinx_examples_as_code_conf = {

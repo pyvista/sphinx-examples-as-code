@@ -235,10 +235,9 @@ def _resolve_link_url(node: nodes.reference, ctx: _RenderContext) -> str | None:
     if refuri and urlsplit(refuri).netloc:
         return refuri  # already absolute (an external hyperlink)
 
-    base_url = _normalized_html_baseurl(ctx.app)
-    if not base_url:
+    current_page_url = _page_url(ctx.app, ctx.docname)
+    if current_page_url is None:
         return None
-    current_page_url = urljoin(base_url, ctx.app.builder.get_target_uri(ctx.docname))
 
     if refuri:
         return urljoin(current_page_url, refuri)
@@ -984,7 +983,10 @@ def _page_url(app: Sphinx, docname: str, anchor: str | None = None) -> str | Non
 
 def _markdown_link(text: str, url: str | None) -> str:
     """Return ``text`` as a Markdown link to ``url``, or unchanged without one."""
-    return f'[{text}]({url})' if url else text
+    if not url:
+        return text
+    escaped = text.replace('[', r'\[').replace(']', r'\]')
+    return f'[{escaped}]({url})'
 
 
 # A plain divider, not tied to any specific text's length the way a title
