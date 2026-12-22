@@ -3086,7 +3086,72 @@ def test_convert_node_paragraph_is_one_line_in_jupyter():
     ]
 
 
-def test_jupyter_note_and_list_keep_their_lines():
+def _notebook_lines(rst: str) -> list[str]:
+    """Return the lines of the single markdown cell ``rst`` converts to."""
+    segments = [
+        seg for node in _parse(rst) for seg in seac._convert_node(node, _ctx(fmt='jupyter'))
+    ]
+    ((kind, lines),) = seac._segments_to_cells(segments)
+    assert kind == 'markdown'
+    return lines
+
+
+@pytest.mark.parametrize(
+    ('rst', 'expected'),
+    [
+        ('see ``a +\nb`` here', ['see `a + b` here']),
+        ('keep ``a  b``\nspacing', ['keep `a  b` spacing']),
+        ('some *very\nlong* text', ['some very long text']),
+        ('a `long\nlink <https://e.com>`_ here', ['a [long link](https://e.com) here']),
+        ('count the\n# of items\n- not a list', ['count the # of items - not a list']),
+        ('para one\nline two\n\npara two\nline two', ['para one line two', 'para two line two']),
+        ('intro\n\n    quoted one\n    quoted two', ['intro', 'quoted one quoted two']),
+        ('term\n    defined one\n    defined two', ['term', 'defined one defined two']),
+        (
+            '- item one\n  item two\n\n  second one\n  second two',
+            ['- item one item two', '    second one second two'],
+        ),
+    ],
+)
+def test_jupyter_paragraph_joining(rst: str, expected: list[str]):
+    assert _notebook_lines(rst) == expected
+
+
+@pytest.mark.parametrize(
+    'rst',
+    [
+        'see ``a +\nb`` here',
+        'count the\n# of items\n- not a list',
+        'term\n    defined one\n    defined two',
+        '- item one\n  item two\n\n  second one\n  second two',
+    ],
+)
+def test_python_paragraph_lines_match_source(rst: str):
+    segments = [seg for node in _parse(rst) for seg in seac._convert_node(node, _ctx())]
+    words = ' '.join(line.removeprefix('#').strip() for line in seac._join_segments(segments))
+    assert len(seac._join_segments(segments)) == len(rst.replace('\n\n', '\n').splitlines())
+    assert words.replace('`', '') == ' '.join(rst.replace('`', '').split())
+
+
+def test_jupyter_rubric_keeps_its_lines():
+    assert _notebook_lines('.. rubric:: A rubric\n   title') == ['A rubric', 'title']
+
+
+@pytest.mark.parametrize('fmt', ['jupyter', 'python'])
+def test_footer_keeps_one_line_per_line_of_text(fmt: str):
+    (segment,) = seac._footer_segment('line one\nline two', fmt, _ctx().app, 'page')
+    assert segment[1][1:] == ['# line one', '# line two']
+
+
+@pytest.mark.parametrize('fmt', ['jupyter', 'python'])
+def test_table_cell_spanning_lines_is_one_row(fmt: str):
+    rst = '=====  =====\nA      B\n=====  =====\ncell   more\n       text\n=====  ====='
+    ((_kind, lines),) = seac._convert_node(_parse(rst)[0], _ctx(fmt=fmt))
+    (row,) = [line for line in lines if 'cell' in line]
+    assert 'more text' in row
+
+
+def test_jupyter_joins_paragraphs_inside_note_and_list():
     doctree = _parse('.. note::\n\n   wraps\n   here\n\n- item\n  one\n- two')
     segments = [seg for node in doctree for seg in seac._convert_node(node, _ctx(fmt='jupyter'))]
     assert seac._segments_to_cells(segments) == [

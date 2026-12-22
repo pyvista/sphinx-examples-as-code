@@ -696,7 +696,7 @@ def _table_cell_text(entry: nodes.entry, ctx: _RenderContext) -> str:
             parts.append('; '.join(item for item in items if item))
         else:
             parts.append(_render_inline(child, ctx).strip())
-    return ' '.join(part for part in parts if part)
+    return ' '.join(line.strip() for part in parts for line in part.splitlines())
 
 
 def _table_rows(group: nodes.Element, ctx: _RenderContext) -> list[list[str]]:
@@ -865,8 +865,8 @@ def _convert_node(node: nodes.Node, ctx: _RenderContext) -> list[Segment]:
     text = _render_inline(node, ctx).strip()
     if not text:
         return []
-    if ctx.fmt == _FMT_JUPYTER and isinstance(node, nodes.paragraph):
-        # One line per paragraph, so a notebook wraps it to the cell width.
+    if ctx.fmt == _FMT_JUPYTER and not ctx.in_footer and isinstance(node, nodes.paragraph):
+        # Join the paragraph's lines into one.
         text = ' '.join(line.strip() for line in text.splitlines())
     comment_lines: list[str] = []
     _add_comment(comment_lines, text)
