@@ -115,7 +115,9 @@ An unrecognized key raises a configuration error at build start.
 
 Cross-references and hyperlinks resolve into absolute links using Sphinx's own
 [`html_baseurl`](https://www.sphinx-doc.org/en/master/usage/configuration.html#confval-html_baseurl).
-Leave it unset and no links are generated anywhere.
+Leave it unset and no links are generated anywhere. With it set, a notebook's title also
+links to the page it came from: the documented object for a docstring example, the
+example's page for a gallery example.
 
 Overriding a single key from the command line works via a dotted `-D` flag, e.g.
 `-D sphinx_examples_as_code_conf.link_position=bottom` -- this only touches that one

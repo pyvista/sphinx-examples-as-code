@@ -564,6 +564,10 @@ def test_base_url_set_resolves_links(tmp_path: Path):
         p for p in jupyter_files if p.stem == 'case_regular_xref_for_base_url'
     ).read_text(encoding='utf-8')
     assert '[`docstring_cases.Sample`](https://docs.example.com/' in regular_nb
+    title = json.loads(regular_nb)['cells'][0]['source'][0]
+    name = 'docstring_cases.case_regular_xref_for_base_url'
+    assert title.startswith(f'# Examples from [{name}](https://docs.example.com/')
+    assert title.rstrip().endswith(f'#{name})')
 
 
 # ---------------------------------------------------------------------------

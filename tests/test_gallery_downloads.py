@@ -334,6 +334,17 @@ def test_gallery_downloads_enabled_skips_gallery_notebooks(tmp_path: Path):
     assert not list((src_dir / 'auto_examples').rglob('*.ipynb'))
 
 
+def test_gallery_downloads_notebook_title_links_to_page(tmp_path: Path):
+    """With ``html_baseurl`` set, the notebook title links to the example's page."""
+    extra_conf = "html_baseurl = 'https://docs.example.com/'\n"
+    returncode, out, err, _src_dir = _build_with_gallery_conf(tmp_path, extra_conf)
+    assert returncode == 0, f'sphinx build failed with stdout:\n{out}\nstderr:\n{err}\n'
+    (nb_path,) = (tmp_path / 'html' / '_downloads').rglob('*.ipynb')
+    title = json.loads(nb_path.read_text(encoding='utf-8'))['cells'][0]['source'][0].rstrip()
+    url = 'https://docs.example.com/auto_examples/plot_minimal.html'
+    assert title == f'# [A minimal gallery example]({url})'
+
+
 def test_gallery_downloads_enabled_warns_about_notebook_settings(tmp_path: Path):
     """On, notebook settings in sphinx_gallery_conf are reported and overridden."""
     extra_conf = (
