@@ -235,10 +235,9 @@ def _resolve_link_url(node: nodes.reference, ctx: _RenderContext) -> str | None:
     if refuri and urlsplit(refuri).netloc:
         return refuri  # already absolute (an external hyperlink)
 
-    base_url = _normalized_html_baseurl(ctx.app)
-    if not base_url:
+    current_page_url = _page_url(ctx.app, ctx.docname)
+    if current_page_url is None:
         return None
-    current_page_url = urljoin(base_url, ctx.app.builder.get_target_uri(ctx.docname))
 
     if refuri:
         return urljoin(current_page_url, refuri)
@@ -976,6 +975,23 @@ def _header_title(qualified_name: str) -> str:
     return f'Examples from {qualified_name}'
 
 
+def _page_url(app: Sphinx, docname: str, anchor: str | None = None) -> str | None:
+    """Return the absolute URL of a page, or of ``anchor`` on it, if ``html_baseurl`` allows."""
+    base_url = _normalized_html_baseurl(app)
+    if not base_url:
+        return None
+    url = urljoin(base_url, app.builder.get_target_uri(docname))
+    return f'{url}#{anchor}' if anchor else url
+
+
+def _markdown_link(text: str, url: str | None) -> str:
+    """Return ``text`` as a Markdown link to ``url``, or unchanged without one."""
+    if not url:
+        return text
+    escaped = text.replace('[', r'\[').replace(']', r'\]')
+    return f'[{escaped}]({url})'
+
+
 # A plain divider, not tied to any specific text's length the way a title
 # underline is (see _title_underline_segment). Renders as a real <hr> in
 # Jupyter once the '# ' prefix is stripped for a markdown cell.
@@ -1489,8 +1505,11 @@ def _build_download_entries(
     footer: str | None,
     link_labels: dict[str, str],
     script_metadata: dict | None = None,
+    notebook_title: str | None = None,
 ) -> list[tuple[str, str]]:
     """Convert a span of nodes into written download files, per ``formats``.
+
+    ``notebook_title`` replaces ``header_title`` in notebooks.
 
     Returns ``(label, rel_path)`` entries for whichever formats are
     requested -- empty if the span has no real code, or ``formats`` itself
@@ -1533,7 +1552,7 @@ def _build_download_entries(
     def notebook_for(run_line: str | None) -> dict:
         jupyter_ctx = _RenderContext(app=app, docname=docname, fmt=_FMT_JUPYTER)
         jupyter_segments = _build_segments(nodes_in_span, jupyter_ctx)
-        jupyter_header = _title_underline_segment(header_title, 1, _FMT_JUPYTER)
+        jupyter_header = _title_underline_segment(notebook_title or header_title, 1, _FMT_JUPYTER)
         run_segments = [('text', [f'# {run_line}', f'# {_UV_INSTALL_LINE}'])] if run_line else []
         # Converted separately from the footer and concatenated, rather
         # than joined into one segment list and converted together --
@@ -1641,6 +1660,7 @@ def _process_span(
     nodes_in_span = list(parent.children[start:end])
 
     name = _qualified_name_for(heading, docname, counter)
+    anchor = next(filter(None, map(_desc_id, _enclosing_descs(heading))), None)
     entries = _build_download_entries(
         app,
         docname,
@@ -1651,6 +1671,7 @@ def _process_span(
         footer,
         link_labels,
         script_metadata,
+        _header_title(_markdown_link(name, _page_url(app, docname, anchor))),
     )
     if not entries:
         return
@@ -1778,6 +1799,7 @@ def _process_gallery_page(
         footer,
         link_labels,
         script_metadata,
+        _markdown_link(header_title, _page_url(app, docname)),
     )
     if not entries:
         return
