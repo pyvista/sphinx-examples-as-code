@@ -1916,6 +1916,19 @@ def test_cell_source_markdown_blank_line_no_hard_break():
     assert seac._cell_source(['a', '', 'b'], 'markdown') == ['a  \n', '\n', 'b  ']
 
 
+def test_cell_source_markdown_fenced_block_no_hard_break():
+    lines = ['a', '```bash', 'cmd', '', 'more', '```', 'b']
+    assert seac._cell_source(lines, 'markdown') == [
+        'a  \n',
+        '```bash\n',
+        'cmd\n',
+        '\n',
+        'more\n',
+        '```\n',
+        'b  ',
+    ]
+
+
 def test_cell_source_empty():
     assert seac._cell_source([], 'code') == []
 
@@ -3349,7 +3362,7 @@ def test_script_dependencies_extra_overrides_detected():
 
 
 def test_script_metadata_header():
-    header = seac._script_metadata_header(['numpy', 'a[b]'], '>=3.10', 'Run this script with: x')
+    header = seac._script_metadata_header(['numpy', 'a[b]'], '>=3.10', 'Run this script with:', 'x')
     assert header == (
         '# /// script\n'
         '# requires-python = ">=3.10"\n'
@@ -3358,7 +3371,8 @@ def test_script_metadata_header():
         '#     "a[b]",\n'
         '# ]\n'
         '# ///\n'
-        '# Run this script with: x\n'
+        '# Run this script with:\n'
+        '#     x\n'
         '# Install uv first: https://docs.astral.sh/uv/getting-started/installation/\n'
         '\n'
     )
@@ -3506,31 +3520,55 @@ def test_script_metadata_derives_requires_python(tmp_path: Path, fake_classifier
 
 
 def test_script_metadata_header_no_dependencies():
-    header = seac._script_metadata_header([], None, 'run')
+    header = seac._script_metadata_header([], None, 'Run:', 'run')
     assert header == (
-        f'# /// script\n# dependencies = []\n# ///\n# run\n# {seac._UV_INSTALL_LINE}\n\n'
+        '# /// script\n# dependencies = []\n# ///\n'
+        f'# Run:\n#     run\n# {seac._UV_INSTALL_LINE}\n\n'
     )
 
 
-def test_jupyter_run_line_quotes_extras():
-    line = seac._jupyter_run_line(['numpy', 'pyvista[jupyter]'], None, 'x.ipynb')
-    assert line == (
-        'Open this notebook with: `uvx --from jupyterlab --with numpy '
-        '--with "pyvista[jupyter]" jupyter-lab x.ipynb`'
+def test_jupyter_run_segments_blank_line_before_prose():
+    segments = [
+        ('directive', ['# # Title']),
+        *seac._jupyter_run_segments('cmd'),
+        ('text', ['# Prose.']),
+    ]
+    ((kind, lines),) = seac._segments_to_cells(segments)
+    assert kind == 'markdown'
+    assert lines == [
+        '# Title',
+        '',
+        'Open this notebook with:',
+        '',
+        '```bash',
+        'cmd',
+        '```',
+        '',
+        seac._UV_INSTALL_LINE,
+        '',
+        'Prose.',
+    ]
+
+
+def test_jupyter_run_segments_without_command():
+    assert seac._jupyter_run_segments(None) == []
+
+
+def test_jupyter_run_command_quotes_extras():
+    command = seac._jupyter_run_command(['numpy', 'pyvista[jupyter]'], None, 'x.ipynb')
+    assert command == (
+        'uvx --from jupyterlab --with numpy --with "pyvista[jupyter]" jupyter-lab x.ipynb'
     )
 
 
-def test_jupyter_run_line_passes_requires_python():
-    line = seac._jupyter_run_line(['numpy'], '<3.15', 'x.ipynb')
-    assert line == (
-        'Open this notebook with: `uvx --python "<3.15" --from jupyterlab --with numpy '
-        'jupyter-lab x.ipynb`'
-    )
+def test_jupyter_run_command_passes_requires_python():
+    command = seac._jupyter_run_command(['numpy'], '<3.15', 'x.ipynb')
+    assert command == 'uvx --python "<3.15" --from jupyterlab --with numpy jupyter-lab x.ipynb'
 
 
-def test_jupyter_run_line_marker_double_quotes_become_single():
-    line = seac._jupyter_run_line(['numpy; python_version<"3.12"'], None, 'x.ipynb')
-    assert '--with "numpy; python_version<\'3.12\'" ' in line
+def test_jupyter_run_command_marker_double_quotes_become_single():
+    command = seac._jupyter_run_command(['numpy; python_version<"3.12"'], None, 'x.ipynb')
+    assert '--with "numpy; python_version<\'3.12\'" ' in command
 
 
 @pytest.mark.parametrize(
@@ -3582,7 +3620,7 @@ def test_script_metadata_python(tmp_path: Path):
     name, source = _write_with_metadata(tmp_path, ['python'])
     assert source.startswith(
         '# /// script\n# requires-python = ">=3.10"\n# dependencies = [\n#     "numpy",\n# ]\n'
-        f'# ///\n# Run this script with: uv run {name}\n# {seac._UV_INSTALL_LINE}\n\n'
+        f'# ///\n# Run this script with:\n#     uv run {name}\n# {seac._UV_INSTALL_LINE}\n\n'
         '# Examples from page-example-1\n'
     )
 
@@ -3590,15 +3628,20 @@ def test_script_metadata_python(tmp_path: Path):
 def test_script_metadata_jupyter(tmp_path: Path):
     name, source = _write_with_metadata(tmp_path, ['jupyter'])
     first_cell = json.loads(source)['cells'][0]
-    assert [line.rstrip() for line in first_cell['source']] == [
-        '# Examples from page-example-1',
+    command = (
+        f'uvx --python ">=3.10" --from jupyterlab --with ipywidgets --with numpy jupyter-lab {name}'
+    )
+    assert [line.removesuffix('\n') for line in first_cell['source']][:8] == [
+        '# Examples from page-example-1  ',
         '',
-        (
-            'Open this notebook with: `uvx --python ">=3.10" --from jupyterlab '
-            f'--with ipywidgets --with numpy jupyter-lab {name}`'
-        ),
-        seac._UV_INSTALL_LINE,
+        'Open this notebook with:  ',
+        '',
+        '```bash',
+        command,
+        '```',
+        '',
     ]
+    assert first_cell['source'][8].rstrip() == seac._UV_INSTALL_LINE
 
 
 def test_script_metadata_marimo(tmp_path: Path):
@@ -3606,7 +3649,7 @@ def test_script_metadata_marimo(tmp_path: Path):
     header = (
         '# /// script\n# requires-python = ">=3.10"\n# dependencies = [\n'
         '#     "marimo",\n#     "numpy",\n# ]\n'
-        f'# ///\n# Open this notebook with: uvx marimo edit --sandbox {name}\n'
+        f'# ///\n# Open this notebook with:\n#     uvx marimo edit --sandbox {name}\n'
         f'# {seac._UV_INSTALL_LINE}\n\n'
     )
     assert source.startswith(header)
