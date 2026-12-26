@@ -1075,6 +1075,10 @@ def _segments_to_cells(segments: list[Segment]) -> list[tuple[str, list[str]]]:
     return cells
 
 
+# A Markdown line that opens or closes a backtick-fenced code block.
+_FENCE_LINE = re.compile(r' {0,3}`{3,}[^`]*')
+
+
 def _cell_source(lines: list[str], kind: str) -> list[str]:
     r"""Format lines the way nbformat expects: each ending in ``\\n`` but the last.
 
@@ -1087,7 +1091,7 @@ def _cell_source(lines: list[str], kind: str) -> list[str]:
         broken = []
         in_fence = False
         for line in lines:
-            is_fence = line.startswith('```')
+            is_fence = _FENCE_LINE.fullmatch(line) is not None
             broken.append(line if not line or in_fence or is_fence else f'{line}  ')
             in_fence ^= is_fence
         lines = broken

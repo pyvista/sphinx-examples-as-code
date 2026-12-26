@@ -141,7 +141,7 @@ imports, plus any `dependencies` set for its format, and says how to run it:
   `uvx marimo edit --sandbox <name>_marimo.py`.
 - Each run command is followed by a line linking to
   [uv's installation guide](https://docs.astral.sh/uv/getting-started/installation/),
-  and a blank line separates that from the rest of the download.
+  and a blank line or a cell boundary separates that from the rest of the download.
 
 Imports are read from the code, not run. Each imported top-level module maps to the
 project that provides it in the environment building the docs; standard-library

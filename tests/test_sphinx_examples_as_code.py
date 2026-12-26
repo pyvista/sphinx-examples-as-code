@@ -1929,6 +1929,20 @@ def test_cell_source_markdown_fenced_block_no_hard_break():
     ]
 
 
+def test_cell_source_markdown_backtick_led_prose_is_not_a_fence():
+    lines = ['```a``` starts a sentence', 'b', 'c']
+    assert seac._cell_source(lines, 'markdown') == [
+        '```a``` starts a sentence  \n',
+        'b  \n',
+        'c  ',
+    ]
+
+
+def test_cell_source_markdown_indented_fence():
+    lines = ['   ```text', 'cmd', '   ```', 'b']
+    assert seac._cell_source(lines, 'markdown') == ['   ```text\n', 'cmd\n', '   ```\n', 'b  ']
+
+
 def test_cell_source_empty():
     assert seac._cell_source([], 'code') == []
 
