@@ -129,16 +129,19 @@ With `script_metadata` on, each download lists the third-party projects its code
 imports, plus any `dependencies` set for its format, and says how to run it:
 
 - Python scripts start with a [PEP 723](https://peps.python.org/pep-0723/) `# /// script`
-  block, followed by `# Run this script with: uv run <name>.py`.
-- Jupyter notebooks say `` Open this notebook with: `uvx --python "<requires-python>" --from jupyterlab --with <dependency> ... jupyter-lab <name>.ipynb` `` in their first cell,
+  block, followed by `# Run this script with:` and, on a line of its own, `uv run <name>.py`.
+- Jupyter notebooks say `Open this notebook with:` under the title in their first cell,
+  followed by a code block holding `uvx --python "<requires-python>" --from jupyterlab --with <dependency> ... jupyter-lab <name>.ipynb`,
   with `--python` only when there is a `requires-python`. Arguments are double-quoted where
   needed, so the command works in bash, zsh, PowerShell and cmd. An argument containing
   `"`, `$`, a backtick, `\`, `%` or a `!` not followed by `=` is single-quoted instead,
   which cmd does not understand.
 - marimo notebooks start with the same `# /// script` block, which also lists `marimo`,
-  followed by `# Open this notebook with: uvx marimo edit --sandbox <name>_marimo.py`.
+  followed by `# Open this notebook with:` and, on a line of its own,
+  `uvx marimo edit --sandbox <name>_marimo.py`.
 - Each run command is followed by a line linking to
-  [uv's installation guide](https://docs.astral.sh/uv/getting-started/installation/).
+  [uv's installation guide](https://docs.astral.sh/uv/getting-started/installation/),
+  and a blank line or a cell boundary separates that from the rest of the download.
 
 Imports are read from the code, not run. Each imported top-level module maps to the
 project that provides it in the environment building the docs; standard-library

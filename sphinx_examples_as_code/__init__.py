@@ -1075,16 +1075,26 @@ def _segments_to_cells(segments: list[Segment]) -> list[tuple[str, list[str]]]:
     return cells
 
 
+# A Markdown line that opens or closes a backtick-fenced code block.
+_FENCE_LINE = re.compile(r' {0,3}`{3,}[^`]*')
+
+
 def _cell_source(lines: list[str], kind: str) -> list[str]:
     r"""Format lines the way nbformat expects: each ending in ``\\n`` but the last.
 
     Markdown cells get a trailing hard line break (two spaces) on each
-    non-blank line.
+    non-blank line outside a fenced code block.
     """
     if not lines:
         return []
     if kind == 'markdown':
-        lines = [f'{line}  ' if line else line for line in lines]
+        broken = []
+        in_fence = False
+        for line in lines:
+            is_fence = _FENCE_LINE.fullmatch(line) is not None
+            broken.append(line if not line or in_fence or is_fence else f'{line}  ')
+            in_fence ^= is_fence
+        lines = broken
     return [f'{line}\n' for line in lines[:-1]] + [lines[-1]]
 
 
@@ -1414,8 +1424,14 @@ def _python_range(floor: str | None, cap: str | None) -> str | None:
     return ','.join(filter(None, (floor, cap))) or None
 
 
-def _script_metadata_header(deps: list[str], requires_python: str | None, run_line: str) -> str:
-    """Build a PEP 723 ``# /// script`` block followed by a one-line run instruction."""
+_RUN_SCRIPT_LABEL = 'Run this script with:'
+_OPEN_NOTEBOOK_LABEL = 'Open this notebook with:'
+
+
+def _script_metadata_header(
+    deps: list[str], requires_python: str | None, label: str, command: str
+) -> str:
+    """Build a PEP 723 ``# /// script`` block followed by ``label`` and its run command."""
     lines = ['# /// script']
     if requires_python:
         lines.append(f'# requires-python = {json.dumps(requires_python)}')
@@ -1425,7 +1441,7 @@ def _script_metadata_header(deps: list[str], requires_python: str | None, run_li
         lines.append('# ]')
     else:
         lines.append('# dependencies = []')
-    lines.extend(['# ///', f'# {run_line}', f'# {_UV_INSTALL_LINE}', ''])
+    lines.extend(['# ///', f'# {label}', f'#     {command}', f'# {_UV_INSTALL_LINE}', ''])
     return '\n'.join(lines) + '\n'
 
 
@@ -1443,15 +1459,22 @@ def _quote_shell_arg(arg: str) -> str:
     return shlex.quote(arg)
 
 
-def _jupyter_run_line(deps: list[str], requires_python: str | None, filename: str) -> str:
+def _jupyter_run_command(deps: list[str], requires_python: str | None, filename: str) -> str:
     """Build the one-line command that opens a generated notebook with its dependencies."""
     python_arg = f' --python {_quote_shell_arg(requires_python)}' if requires_python else ''
     # Swap marker double quotes for single quotes.
     dep_args = (_quote_shell_arg(dep.replace('"', "'")) for dep in deps)
     with_args = ''.join(f' --with {arg}' for arg in dep_args)
     notebook = _quote_shell_arg(filename)
-    command = f'uvx{python_arg} --from jupyterlab{with_args} jupyter-lab {notebook}'
-    return f'Open this notebook with: `{command}`'
+    return f'uvx{python_arg} --from jupyterlab{with_args} jupyter-lab {notebook}'
+
+
+def _jupyter_run_segments(command: str | None) -> list[Segment]:
+    """Build the notebook's run instruction, with ``command`` in a fenced block of its own."""
+    if command is None:
+        return []
+    lines = [_OPEN_NOTEBOOK_LABEL, '', '```bash', command, '```', '', _UV_INSTALL_LINE]
+    return [('directive', [f'# {line}' if line else '#' for line in lines])]
 
 
 #: Default download link text per format -- see ``sphinx_examples_as_code_conf['link_labels']``.
@@ -1549,11 +1572,11 @@ def _build_download_entries(
             for fmt in formats
         }
 
-    def notebook_for(run_line: str | None) -> dict:
+    def notebook_for(run_command: str | None) -> dict:
         jupyter_ctx = _RenderContext(app=app, docname=docname, fmt=_FMT_JUPYTER)
         jupyter_segments = _build_segments(nodes_in_span, jupyter_ctx)
         jupyter_header = _title_underline_segment(notebook_title or header_title, 1, _FMT_JUPYTER)
-        run_segments = [('text', [f'# {run_line}', f'# {_UV_INSTALL_LINE}'])] if run_line else []
+        run_segments = _jupyter_run_segments(run_command)
         # Converted separately from the footer and concatenated, rather
         # than joined into one segment list and converted together --
         # the footer always gets its own dedicated cell this way.
@@ -1575,10 +1598,10 @@ def _build_download_entries(
         for fmt, fmt_deps in deps.items()
     }
 
-    def header_for(fmt: str, run_line: str) -> str:
+    def header_for(fmt: str, label: str, command: str) -> str:
         if not deps:
             return ''
-        return _script_metadata_header(shown[fmt], requires_python_for(fmt), run_line)
+        return _script_metadata_header(shown[fmt], requires_python_for(fmt), label, command)
 
     entries = []
     for fmt in _FORMAT_ORDER:
@@ -1587,18 +1610,18 @@ def _build_download_entries(
         label = link_labels[fmt]
         filename = _download_filename(name, fmt)
         if fmt == _FMT_PYTHON:
-            header = header_for(fmt, f'Run this script with: uv run {filename}')
+            header = header_for(fmt, _RUN_SCRIPT_LABEL, f'uv run {filename}')
             rel_path = _write_python_script(app, name, header + source)
         elif fmt == _FMT_JUPYTER:
-            run_line = (
-                _jupyter_run_line(shown[fmt], requires_python_for(fmt), filename) if deps else None
+            command = (
+                _jupyter_run_command(shown[fmt], requires_python_for(fmt), filename)
+                if deps
+                else None
             )
-            rel_path = _write_jupyter_notebook(app, name, notebook_for(run_line))
+            rel_path = _write_jupyter_notebook(app, name, notebook_for(command))
         else:
-            run_line = f'Open this notebook with: uvx marimo edit --sandbox {filename}'
-            rel_path = _write_marimo_notebook(
-                app, name, notebook_for(None), header_for(fmt, run_line)
-            )
+            header = header_for(fmt, _OPEN_NOTEBOOK_LABEL, f'uvx marimo edit --sandbox {filename}')
+            rel_path = _write_marimo_notebook(app, name, notebook_for(None), header)
         entries.append((label, rel_path))
 
     return entries

@@ -542,10 +542,10 @@ def test_static_findings_ignore_valid_code(tmp_path: Path):
 def test_static_findings_requires_python(tmp_path: Path, fmt: str):
     def download(spec: str) -> str:
         if fmt == 'jupyter':
-            run_line = seac._jupyter_run_line(['numpy'], spec, 'x.ipynb')
-            cells = seac._segments_to_cells([('text', [f'# {run_line}']), ('code', ['x'])])
+            command = seac._jupyter_run_command(['numpy'], spec, 'x.ipynb')
+            cells = seac._segments_to_cells([*seac._jupyter_run_segments(command), ('code', ['x'])])
             return json.dumps(seac._build_notebook(cells))
-        return seac._script_metadata_header([], spec, 'run')
+        return seac._script_metadata_header([], spec, 'Run:', 'run')
 
     path = tmp_path / 'x'
     spec = f'>=3.8,<{sys.version_info.major}.{sys.version_info.minor}'
