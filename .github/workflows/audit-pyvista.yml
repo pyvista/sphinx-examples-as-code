@@ -18,7 +18,7 @@ jobs:
   cache-pyvista-data:
     name: Cache pyvista/data
     if: github.event_name != 'pull_request' || github.event.label.name == 'audit-downloads'
-    uses: pyvista/pyvista/.github/workflows/cache-pyvista-data.yml@ecc603bb3256de78e8d9d282adf36f05827bf015  # main
+    uses: pyvista/pyvista/.github/workflows/cache-pyvista-data.yml@d594661927df56c40d259c18f1835f3f2f3d6e15  # main
     with:
       runs-on: ubuntu-22.04
 
